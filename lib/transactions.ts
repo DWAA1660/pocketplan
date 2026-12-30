@@ -15,6 +15,7 @@ export type GroupBy = 'month' | 'envelope' | 'person' | 'none';
 export type Filters = { search: string; month: string; categoryId: string; personId: string; kind: string };
 export type TransactionGroup = { key: string; items: Transaction[]; income: number; spent: number };
 
+export const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 export const INCOME_GROUP = 'income';
 export const SHARED_GROUP = 'shared';
 
@@ -43,7 +44,7 @@ export function filterTransactions(items: Transaction[], filters: Filters, categ
     if (filters.categoryId && !envelopeIds(item).includes(filters.categoryId)) return false;
     if (!search) return true;
     const text = item.kind === 'income' ? item.entry.source : item.entry.note;
-    return [text, item.entry.amount.toFixed(2), names.get(personId), ...envelopeIds(item).map(id => names.get(id))].some(value => value?.toLowerCase().includes(search));
+    return [text, item.entry.amount.toFixed(2), money.format(item.entry.amount), names.get(personId), ...envelopeIds(item).map(id => names.get(id))].some(value => value?.toLowerCase().includes(search));
   });
 }
 
