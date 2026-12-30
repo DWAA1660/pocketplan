@@ -171,7 +171,7 @@ button:disabled { cursor:not-allowed; opacity:.5; }
 .transaction-group summary::-webkit-details-marker { display:none; }
 .transaction-group summary>svg { flex:0 0 auto; color:var(--muted); transition:transform .15s ease; }
 .transaction-group:not([open]) summary>svg { transform:rotate(-90deg); }
-.transaction-group h2 { min-width:0; margin:0; overflow-wrap:break-word; font:700 18px/1.2 Georgia, serif; }
+.transaction-group h2 { margin:0; overflow-wrap:break-word; font:700 18px/1.2 Georgia, serif; }
 .group-count { padding:2px 8px; border-radius:999px; background:#f0ede4; color:var(--muted); font-size:12px; font-weight:700; }
 .group-total { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:2px 14px; margin-left:auto; text-align:right; font-size:13px; font-weight:700; }
 .positive { color:var(--green); }
