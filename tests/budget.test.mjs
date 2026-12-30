@@ -69,3 +69,11 @@ test('editing, year rollover, monthly allowances, and finalized history', async 
   assert.equal((await get('2026-01')).categories.find(c => c.name === 'Pets').monthlyLimit, 0);
   assert.equal((await get('2026-02')).categories.find(c => c.name === 'Pets').carryover, 0, 'new categories do not gain fictional history');
 });
+
+test('transaction history spans every month and requires the PIN', async () => {
+  const history = await (await call('GET', null, '?scope=transactions')).json();
+  assert.deepEqual(history.expenses.map(e => [e.note, e.amount, e.date]), [['Corrected market purchase', 60, '2025-12-11']]);
+  assert.deepEqual(history.incomes.map(i => [i.amount, i.date]), [[150, '2026-02-10']]);
+  assert.equal(history.finalizedThrough, '2026-01');
+  assert.equal((await handlers.GET(new Request('http://localhost/api/budget?scope=transactions'))).status, 401);
+});
