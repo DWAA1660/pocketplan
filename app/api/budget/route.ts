@@ -9,8 +9,19 @@ const clean = (value: unknown, max = 80) => String(value || '').trim().slice(0, 
 async function hash(value: string) { const bytes = new TextEncoder().encode(value); return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(b => b.toString(16).padStart(2, '0')).join(''); }
 async function authorized(request: Request) { const row = await env.DB.prepare('SELECT pin_hash AS pinHash FROM settings WHERE id = 1').first<{ pinHash: string }>(); return Boolean(row && row.pinHash === await hash(request.headers.get('x-household-pin') || '')); }
 async function monthIsFinalized(month: string) { const row = await env.DB.prepare('SELECT finalized FROM budget_months WHERE finalized = 1 AND month >= ? LIMIT 1').bind(month).first<{ finalized: number }>(); return Boolean(row?.finalized); }
+async function allTransactions() {
+  const [incomes, expenses, transfers, finalized] = await env.DB.batch([
+    env.DB.prepare('SELECT id, person_id AS personId, amount_cents AS amountCents, source, date FROM incomes ORDER BY date DESC, rowid DESC'),
+    env.DB.prepare('SELECT id, person_id AS personId, category_id AS categoryId, amount_cents AS amountCents, note, date FROM expenses ORDER BY date DESC, rowid DESC'),
+    env.DB.prepare('SELECT id, from_category_id AS fromCategoryId, to_category_id AS toCategoryId, amount_cents AS amountCents, note, date FROM envelope_transfers ORDER BY date DESC, rowid DESC'),
+    env.DB.prepare('SELECT MAX(month) AS month FROM budget_months WHERE finalized = 1'),
+  ]);
+  const withAmount = (rows: any[]) => rows.map(({ amountCents, ...row }) => ({ ...row, amount: amountCents / 100 }));
+  return { finalizedThrough: (finalized.results[0] as any)?.month || null, incomes: withAmount(incomes.results), expenses: withAmount(expenses.results), transfers: withAmount(transfers.results) };
+}
 export async function GET(request: Request) {
   if (!(await authorized(request))) return json({ error: 'Incorrect household PIN' }, 401);
+  if (new URL(request.url).searchParams.get('scope') === 'transactions') return json(await allTransactions());
   const month = new URL(request.url).searchParams.get('month') || new Date().toISOString().slice(0, 7);
   if (!validMonth(month)) return json({ error: 'Choose a valid month' }, 400);
   const [people, categories, incomes, expenses, history, startDate, monthState, limitHistory, transfers, transferHistory] = await env.DB.batch([
