@@ -32,6 +32,7 @@ test('filters combine, and an envelope includes its transfers', () => {
   assert.deepEqual(filter({ kind: 'expense' }), ['e1', 'e2']);
   assert.deepEqual(filter({ search: ' food ' }), ['e1', 't1']);
   assert.deepEqual(filter({ search: 'PAY' }), ['i1']);
+  for (const search of ['1000', '1,000', '$1,000.00']) assert.deepEqual(filter({ search }), ['i1'], search);
 });
 
 test('groups by month, envelope, and person', () => {

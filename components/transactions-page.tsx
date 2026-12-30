@@ -2,28 +2,30 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowLeftRight, ChevronDown, Pencil, Plus, ReceiptText, Search, Trash2 } from 'lucide-react';
-import { combine, filterTransactions, groupTransactions, INCOME_GROUP, SHARED_GROUP, sortTransactions, totals } from '@/lib/transactions';
+import { combine, filterTransactions, groupTransactions, INCOME_GROUP, money, SHARED_GROUP, sortTransactions, totals } from '@/lib/transactions';
 import type { Category, Expense, Filters, GroupBy, Income, Person, SortBy, Transaction, TransactionHistory } from '@/lib/transactions';
 
 type Props = {
-  data: { finalized: boolean; people: Person[]; categories: Category[] };
+  data: { people: Person[]; categories: Category[] };
   initialMonth: string;
   request: <T>(path: string) => Promise<T>;
+  refreshing: boolean;
   error: string;
   onAdd: (kind: 'income' | 'expense') => void;
   onEdit: (kind: 'income' | 'expense', entry: Income | Expense) => void;
   onRemove: (kind: 'income' | 'expense' | 'transfer', id: string) => void;
 };
 
-const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const monthLabel = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const noFilters: Filters = { search: '', month: '', categoryId: '', personId: '', kind: '' };
 const groupOptions: [GroupBy, string][] = [['month', 'Month'], ['envelope', 'Envelope'], ['person', 'Person'], ['none', 'One list']];
 
-export function TransactionsPage({ data, initialMonth, request, error, onAdd, onEdit, onRemove }: Props) {
+export function TransactionsPage({ data, initialMonth, request, refreshing, error, onAdd, onEdit, onRemove }: Props) {
   const { people, categories } = data;
   const [history, setHistory] = useState<TransactionHistory | null>(null);
+  const [loadedFor, setLoadedFor] = useState<Props['data'] | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [filters, setFilters] = useState<Filters>({ ...noFilters, month: initialMonth });
   const [sortBy, setSortBy] = useState<SortBy>('newest');
@@ -33,10 +35,12 @@ export function TransactionsPage({ data, initialMonth, request, error, onAdd, on
   useEffect(() => {
     let current = true;
     request<TransactionHistory>('/api/budget?scope=transactions')
-      .then(result => { if (current) { setHistory(result); setLoadError(''); } })
-      .catch(() => { if (current) setLoadError('Could not load your transactions. Refresh the page to try again.'); });
+      .then(result => { if (current) { setHistory(result); setLoadedFor(data); setLoadError(''); } })
+      .catch(() => { if (current) setLoadError('Could not load your latest transactions.'); });
     return () => { current = false; };
-  }, [data, request]);
+  }, [data, request, attempt]);
+  // Editing a row from before the latest save would write its old values back.
+  const stale = refreshing || loadedFor !== data;
 
   const all = useMemo(() => history ? combine(history) : [], [history]);
   const months = useMemo(() => [...new Set([...all.map(item => item.entry.date.slice(0, 7)), ...(filters.month ? [filters.month] : [])])].toSorted().toReversed(), [all, filters.month]);
@@ -75,8 +79,8 @@ export function TransactionsPage({ data, initialMonth, request, error, onAdd, on
       <div className="transaction-text"><strong>{title}</strong><span>{detail}</span></div>
       <div className="transaction-amount"><strong className={kind === 'income' ? 'positive' : ''}>{sign}{money.format(entry.amount)}</strong><time dateTime={entry.date}>{dayLabel(entry.date)}</time></div>
       <div className="transaction-actions">
-        {kind !== 'transfer' && <button className="icon-button" disabled={kind === 'income' && locked} aria-label={`Edit ${title}`} onClick={() => onEdit(kind, entry)}><Pencil /></button>}
-        <button className="icon-button danger" disabled={locked} title={locked ? 'This month is finalized' : undefined} aria-label={`Delete ${title}`} onClick={() => onRemove(kind, entry.id)}><Trash2 /></button>
+        {kind !== 'transfer' && <button className="icon-button" disabled={stale || (kind === 'income' && locked)} aria-label={`Edit ${title}`} onClick={() => onEdit(kind, entry)}><Pencil /></button>}
+        <button className="icon-button danger" disabled={stale || locked} title={locked ? 'This month is finalized' : undefined} aria-label={`Delete ${title}`} onClick={() => onRemove(kind, entry.id)}><Trash2 /></button>
       </div>
     </li>;
   }
@@ -85,8 +89,8 @@ export function TransactionsPage({ data, initialMonth, request, error, onAdd, on
     <header className="topbar">
       <div><p className="eyebrow">Your full history</p><h1>Transactions</h1></div>
       <div className="top-actions">
-        <button className="secondary-button" disabled={data.finalized} onClick={() => onAdd('income')}><ArrowDownLeft />Add income</button>
-        <button className="primary-button compact" disabled={data.finalized} onClick={() => onAdd('expense')}><Plus />Add expense</button>
+        <button className="secondary-button" onClick={() => onAdd('income')}><ArrowDownLeft />Add income</button>
+        <button className="primary-button compact" onClick={() => onAdd('expense')}><Plus />Add expense</button>
       </div>
     </header>
 
@@ -102,7 +106,8 @@ export function TransactionsPage({ data, initialMonth, request, error, onAdd, on
       <fieldset className="group-tabs"><legend>Group by</legend>{groupOptions.map(([value, label]) => <button key={value} type="button" className={groupBy === value ? 'active' : ''} aria-pressed={groupBy === value} onClick={() => setGroupBy(value)}>{label}</button>)}</fieldset>
     </div>
 
-    {(error || loadError) && <p className="form-error" role="alert">{error || loadError}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {loadError && <div className="form-error transaction-retry" role="alert">{loadError}<button className="secondary-button small" onClick={() => setAttempt(count => count + 1)}>Try again</button></div>}
 
     {history && <>
       <div className="transaction-summary" aria-live="polite">
